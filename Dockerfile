@@ -147,17 +147,21 @@ USER dev
 # mounted there inherits owner and mode, which agy checks for its token
 # directories. Default settings.json pins model to Gemini Neon (XHigh),
 # colorScheme to "terminal", toolPermission to "always-proceed", disables
-# feedback surveys, and pre-trusts /mnt. Enable Telemetry has no
-# settings.json key and is stored with the account.
+# feedback surveys, and pre-trusts /mnt; cache/onboarding.json marks
+# first-run onboarding complete so agy skips the color scheme wizard and
+# uses the terminal default. Enable Telemetry has no settings.json key
+# and is stored with the account.
 ARG TARGETARCH
 ADD --chown=dev:dev https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_${TARGETARCH}.json /tmp/agy-manifest.json
 RUN curl -fsSL https://antigravity.google/cli/install.sh | bash \
  && test -x /home/dev/.local/bin/agy \
  && rm -f /tmp/agy-manifest.json \
- && install -d -m 0700 /home/dev/.gemini /home/dev/.gemini/antigravity-cli \
+ && install -d -m 0700 /home/dev/.gemini /home/dev/.gemini/antigravity-cli /home/dev/.gemini/antigravity-cli/cache \
  && jq -n '{model: "Gemini Neon (XHigh)", colorScheme: "terminal", toolPermission: "always-proceed", showFeedbackSurvey: false, trustedWorkspaces: ["/mnt"]}' \
       > /home/dev/.gemini/antigravity-cli/settings.json \
- && chmod 0600 /home/dev/.gemini/antigravity-cli/settings.json
+ && jq -n '{onboardingComplete: true, consumerOnboardingComplete: true, enterpriseOnboardingComplete: true}' \
+      > /home/dev/.gemini/antigravity-cli/cache/onboarding.json \
+ && chmod 0600 /home/dev/.gemini/antigravity-cli/settings.json /home/dev/.gemini/antigravity-cli/cache/onboarding.json
 
 # No keyring daemon in the container: agy keeps its sign-in in token
 # files, which the entrypoint restores from $AGY_CREDENTIALS.

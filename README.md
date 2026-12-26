@@ -111,7 +111,7 @@ docker run -it --rm \
 agy refreshes its access token inside the container and the refresh is discarded with `--rm`; the next start refreshes again from the stored sign-in.
 When agy asks to sign in again (e.g. after the sign-in was revoked), repeat the Antigravity step above.
 
-`workspace` seeds `~/.gemini/antigravity-cli/settings.json` with `"model": "Gemini Neon (XHigh)"`, `"colorScheme": "terminal"`, `"toolPermission": "always-proceed"`, `"showFeedbackSurvey": false`, and `"trustedWorkspaces": ["/mnt"]`, and defines `alias agy='agy --dangerously-skip-permissions'` in `/etc/bash.bashrc`.
+`workspace` seeds `~/.gemini/antigravity-cli/settings.json` with `"model": "Gemini Neon (XHigh)"`, `"colorScheme": "terminal"`, `"toolPermission": "always-proceed"`, `"showFeedbackSurvey": false`, and `"trustedWorkspaces": ["/mnt"]`, marks first-run onboarding complete in `~/.gemini/antigravity-cli/cache/onboarding.json` (skipping the color scheme prompt), and defines `alias agy='agy --dangerously-skip-permissions'` in `/etc/bash.bashrc`.
 Telemetry cannot be disabled via `settings.json`: **Enable Telemetry** in `/config` is stored with your Google account (and is always off for business accounts), so turn it off once in `/config` after signing in.
 
 ### WireGuard
