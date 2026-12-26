@@ -21,9 +21,22 @@ Runs as user `dev` (passwordless sudo) with working directory `/mnt`.
 docker build -t workspace .
 ```
 
-Every build ships the latest Claude Code and `agy` without pinned versions.
-The build fetches the release channel file each official installer resolves (Claude Code's `latest` version, agy's auto-updater manifest) and reruns that installer whenever a new release is out; unchanged releases keep the build cache.
-This relies on BuildKit (the default builder) for `TARGETARCH`.
+Both `claude` and `agy` are installed by default and can be omitted individually via build arguments (`true`/`1` or `false`/`0`):
+
+```sh
+# Without Antigravity CLI
+docker build --build-arg INSTALL_AGY=false -t workspace .
+
+# Without Claude Code
+docker build --build-arg INSTALL_CLAUDE=false -t workspace .
+
+# Minimal workspace without either CLI
+docker build --build-arg INSTALL_CLAUDE=false --build-arg INSTALL_AGY=false -t workspace .
+```
+
+Every build with an agent CLI enabled ships its latest release without pinned versions.
+The build fetches the release channel file each official installer resolves (Claude Code's `latest` version, agy's auto-updater manifest) and reruns that installer whenever a new release is out; unchanged releases keep the build cache, and disabled stages are skipped entirely by BuildKit.
+This relies on BuildKit (the default builder) for `TARGETARCH` and conditional stages.
 
 ## Usage
 

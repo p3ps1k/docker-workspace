@@ -5,4 +5,6 @@ if [ -f "$HOME/.profile" ]; then
     . "$HOME/.profile"
 fi
 
-alias agy='agy --dangerously-skip-permissions'
+if command -v agy >/dev/null 2>&1; then
+    alias agy='agy --dangerously-skip-permissions'
+fi
