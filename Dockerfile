@@ -1,4 +1,7 @@
-FROM debian:latest
+ARG INSTALL_CLAUDE=true
+ARG INSTALL_AGY=true
+
+FROM debian:latest AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -83,15 +86,9 @@ RUN useradd -m -s /bin/bash dev \
  && echo "dev ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/dev \
  && chmod 0440 /etc/sudoers.d/dev
 
-# claude.d fragments + helper scripts + entrypoint (root-owned, applied at start).
-COPY claude.d/ /etc/claude-code/claude.d/
-COPY --chmod=0755 scripts/wg-up.sh              /usr/local/bin/wg-up.sh
-COPY --chmod=0755 scripts/claude-config-builder /usr/local/bin/claude-config-builder
-COPY --chmod=0755 scripts/agy-credentials       /usr/local/bin/agy-credentials
-COPY --chmod=0755 scripts/entrypoint.sh         /usr/local/bin/entrypoint.sh
-
-# claude.d shell hooks (aliases, env) for every interactive bash.
-RUN printf '%s\n' 'command -v claude-config-builder >/dev/null 2>&1 && eval "$(claude-config-builder shellenv)"' >> /etc/bash.bashrc
+# WireGuard bring-up helper + entrypoint.
+COPY --chmod=0755 scripts/wg-up.sh      /usr/local/bin/wg-up.sh
+COPY --chmod=0755 scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # Dotfiles
 COPY dotfiles/ /home/dev/
@@ -104,6 +101,22 @@ USER dev
 # including non-interactive `docker run/exec … claude|agy`.
 ENV PATH="/home/dev/.local/bin:${PATH}"
 
+# --- Optional: Claude Code (INSTALL_CLAUDE=true|false, default true) ---
+FROM base AS with-claude-false
+FROM base AS with-claude-0
+FROM base AS with-claude-true
+
+USER root
+
+# claude.d fragments + config builder (root-owned, applied at entrypoint).
+COPY claude.d/ /etc/claude-code/claude.d/
+COPY --chmod=0755 scripts/claude-config-builder /usr/local/bin/claude-config-builder
+
+# claude.d shell hooks (aliases, env) for every interactive bash.
+RUN printf '%s\n' 'command -v claude-config-builder >/dev/null 2>&1 && eval "$(claude-config-builder shellenv)"' >> /etc/bash.bashrc
+
+USER dev
+
 # Install the latest Claude Code via its native installer, which resolves
 # the version from the `latest` release channel. Adding that channel's
 # version file invalidates the build cache below whenever a new release
@@ -112,6 +125,18 @@ ADD --chown=dev:dev https://downloads.claude.ai/claude-code-releases/latest /tmp
 RUN curl -fsSL https://claude.ai/install.sh | bash \
  && test -x /home/dev/.local/bin/claude \
  && rm -f /tmp/claude-latest
+
+FROM with-claude-true AS with-claude-1
+FROM with-claude-${INSTALL_CLAUDE} AS after-claude
+
+# --- Optional: Antigravity CLI (INSTALL_AGY=true|false, default true) ---
+FROM after-claude AS with-agy-false
+FROM after-claude AS with-agy-0
+FROM after-claude AS with-agy-true
+
+USER root
+COPY --chmod=0755 scripts/agy-credentials /usr/local/bin/agy-credentials
+USER dev
 
 # Install the latest Antigravity CLI (agy) via its native installer
 # (~/.local/bin/agy). The installer resolves the version from the release
@@ -136,6 +161,9 @@ RUN curl -fsSL https://antigravity.google/cli/install.sh | bash \
 # No keyring daemon in the container: agy keeps its sign-in in token
 # files, which the entrypoint restores from $AGY_CREDENTIALS.
 ENV AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
+
+FROM with-agy-true AS with-agy-1
+FROM with-agy-${INSTALL_AGY}
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["bash"]
