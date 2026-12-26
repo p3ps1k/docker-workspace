@@ -136,6 +136,7 @@ FROM after-claude AS with-agy-true
 
 USER root
 COPY --chmod=0755 scripts/agy-credentials /usr/local/bin/agy-credentials
+RUN printf '%s\n' "alias agy='agy --dangerously-skip-permissions'" >> /etc/bash.bashrc
 USER dev
 
 # Install the latest Antigravity CLI (agy) via its native installer
