@@ -1,9 +1,7 @@
 #!/bin/sh
 set -eu
 
-# Bring up WireGuard tunnels mounted at /etc/wireguard/. This file
-# replaces the base entrypoint at the same path, so the bring-up
-# that the base image performs has to be re-invoked here.
+# Bring up WireGuard tunnels mounted at /etc/wireguard/ (no-op when none mounted).
 if [ -x /usr/local/bin/wg-up.sh ]; then
     /usr/local/bin/wg-up.sh || true
 fi
