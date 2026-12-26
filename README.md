@@ -1,46 +1,31 @@
 # docker-workspace
 
-Layered Docker images for generic dev work environments — a bootstrap repo for typical Claude Code workflows.
+Single Docker image for generic dev work environments — a bootstrap repo with pre-installed Claude Code (`claude`) and [Antigravity CLI](https://antigravity.google/docs/cli/reference/) (`agy`). Both CLIs are installed at build time and stay idle until launched by the user.
 
-## Images
-
-### Base (`workspace-base`)
+## Image (`workspace`)
 
 Debian with `en_US.UTF-8` locale, UTC timezone, and common tools:
 
-vim, tmux, netcat-openbsd, curl, nmap, socat, iproute2, dnsutils, iputils-ping, less, file, jq, ripgrep, sudo, git, gettext-base, openssh-client
+vim, tmux, netcat-openbsd, curl, nmap, socat, iproute2, dnsutils, iputils-ping, less, file, jq, ripgrep, reuse, python3, sudo, procps, git, gettext-base, openssh-client, wireguard-tools, bubblewrap, openresolv
 
 Plus ops tooling (`sops`, `age`, `age-keygen`) for editing SOPS-encrypted vault files in mounted repos. Versions are pinned via build args (`SOPS_VERSION`, `AGE_VERSION`) — override at build time when bumping. Defaults track `infrastructure/Dockerfile.sops` in the infrastructure repo.
 
 Runs as user `dev` (passwordless sudo) with working directory `/mnt`.
 
-### Claude (`workspace-claude`)
-
-Extends base with a pre-configured Claude Code installation and the [Antigravity CLI](https://antigravity.google/docs/cli/reference/) (`agy`). Configuration is assembled at container start by `claude-config-builder` from drop-in fragments in `claude.d/`: theme and onboarding-skip into `~/.claude.json`, model/effort/permissions into `~/.claude/settings.json`, MCP servers with runtime-expanded tokens. An interactive `claude` alias appends `$CLAUDE_ARGS` for session flags; operator overrides mount at `/etc/claude-code/claude.d.local`.
+- **Claude Code (`claude`)**: Configuration is assembled at container start by `claude-config-builder` from drop-in fragments in `claude.d/`: theme and onboarding-skip into `~/.claude.json`, model/effort/permissions into `~/.claude/settings.json`, MCP servers with runtime-expanded tokens. An interactive `claude` alias appends `$CLAUDE_ARGS` for session flags; operator overrides mount at `/etc/claude-code/claude.d.local`.
+- **Antigravity CLI (`agy`)**: Pre-seeded `~/.gemini/antigravity-cli/settings.json` sets `"model": "Gemini Neon (XHigh)"`, `"colorScheme": "terminal"`, `"toolPermission": "always-proceed"`, `"showFeedbackSurvey": false`, and `"trustedWorkspaces": ["/mnt"]`. Interactive shells also alias `agy` to `agy --dangerously-skip-permissions`.
 
 ## Build
 
 ```sh
-# Base image (required)
-docker build -f Dockerfile.base -t workspace-base .
-
-# Claude layer (optional, requires base)
-docker build -f Dockerfile.claude -t workspace-claude .
+docker build -t workspace .
 ```
 
-Every build of the Claude layer ships the latest Claude Code and `agy` without pinned versions.
+Every build ships the latest Claude Code and `agy` without pinned versions.
 The build fetches the release channel file each official installer resolves (Claude Code's `latest` version, agy's auto-updater manifest) and reruns that installer whenever a new release is out; unchanged releases keep the build cache.
 This relies on BuildKit (the default builder) for `TARGETARCH`.
 
 ## Usage
-
-### Base
-
-```sh
-docker run -it -v "$(pwd)":/mnt workspace-base
-```
-
-### Claude
 
 ```sh
 docker run -it \
@@ -52,10 +37,10 @@ docker run -it \
   -e GIT_USER_EMAIL="$(git config --global user.email)" \
   -v "$HOME/.ssh:/home/dev/.ssh:ro" \
   -v "$(pwd)":/mnt \
-  workspace-claude
+  workspace
 ```
 
-Then run `claude` or `agy` inside the container.
+Then run `claude` or `agy` inside the container (or just use the shell directly).
 
 ### Environment variables
 
@@ -78,7 +63,7 @@ Passing `-w "$(pbpaste)"` reads the secret from the clipboard, which keeps it ou
 
 ```sh
 # Claude Code: create a long-lived OAuth token (sign-in URL in the terminal), copy it, then store it.
-docker run -it --rm workspace-claude claude setup-token
+docker run -it --rm workspace claude setup-token
 security add-generic-password -U -a "$USER" -s claude -w "$(pbpaste)"
 
 # GitHub: copy a fine-grained PAT, then store it.
@@ -90,10 +75,10 @@ A throwaway volume keeps that sign-in for a second container, which exports it s
 
 ```sh
 # Prints a sign-in URL; open it on the Mac and paste the authorization code back.
-docker run -it --rm -v agy-login:/home/dev/.gemini workspace-claude agy login --no-browser
+docker run -it --rm -v agy-login:/home/dev/.gemini workspace agy login --no-browser
 
 security add-generic-password -U -a "$USER" -s antigravity \
-  -w "$(docker run --rm -v agy-login:/home/dev/.gemini --entrypoint agy-credentials workspace-claude export)"
+  -w "$(docker run --rm -v agy-login:/home/dev/.gemini --entrypoint agy-credentials workspace export)"
 docker volume rm agy-login
 ```
 
@@ -107,25 +92,25 @@ docker run -it --rm \
   -e GITHUB_TOKEN="$(security find-generic-password -a "$USER" -s github -w)" \
   -e AGY_CREDENTIALS="$(security find-generic-password -a "$USER" -s antigravity -w)" \
   -v "$(pwd):/mnt" -w /mnt \
-  workspace-claude
+  workspace
 ```
 
 agy refreshes its access token inside the container and the refresh is discarded with `--rm`; the next start refreshes again from the stored sign-in.
 When agy asks to sign in again (e.g. after the sign-in was revoked), repeat the Antigravity step above.
 
-`workspace-claude` seeds `~/.gemini/antigravity-cli/settings.json` with `"colorScheme": "terminal"`.
+`workspace` seeds `~/.gemini/antigravity-cli/settings.json` with `"model": "Gemini Neon (XHigh)"`, `"colorScheme": "terminal"`, `"toolPermission": "always-proceed"`, `"showFeedbackSurvey": false`, and `"trustedWorkspaces": ["/mnt"]`, and defines `alias agy='agy --dangerously-skip-permissions'` in `~/.bashrc`.
 Telemetry cannot be disabled via `settings.json`: **Enable Telemetry** in `/config` is stored with your Google account (and is always off for business accounts), so turn it off once in `/config` after signing in.
 
 ### WireGuard
 
-The base image ships `wireguard-tools`. At container start, every `*.conf` under `/etc/wireguard/` is brought up via `wg-quick`; failures are logged but non-fatal, and re-running the entrypoint skips interfaces already up.
+The image ships `wireguard-tools`. At container start, every `*.conf` under `/etc/wireguard/` is brought up via `wg-quick`; failures are logged but non-fatal, and re-running the entrypoint skips interfaces already up.
 
 ```sh
 docker run -it \
   --cap-add=NET_ADMIN \
   -v /path/to/wg-configs:/etc/wireguard:ro \
   -v "$(pwd)":/mnt \
-  workspace-base
+  workspace
 ```
 
 Requirements and knobs:
@@ -164,7 +149,7 @@ Shipped fragments:
 docker run -it \
   -v /path/to/claude.d:/etc/claude-code/claude.d.local:ro \
   ... \
-  workspace-claude
+  workspace
 ```
 
 Flat fragments from the previous single-target layout keep working (they merge into `~/.claude.json`); mount override *directories* at `claude.d.local` instead of injecting files into the baked `claude.d/`.
@@ -176,9 +161,8 @@ The full contract is documented in [`claude.d/README.md`](claude.d/README.md).
 ## Structure
 
 ```
+Dockerfile         Single workspace image (Debian + ops tools + Claude Code + Antigravity CLI)
 claude.d/          Claude Code config fragments (assembled at startup + per shell)
-scripts/           claude-config-builder, agy-credentials + entrypoint scripts
+scripts/           claude-config-builder, agy-credentials, wg-up.sh, entrypoint.sh
 dotfiles/          Dotfiles copied into /home/dev/
-Dockerfile.base    Debian base layer
-Dockerfile.claude  Claude Code + Antigravity CLI layer
 ```
