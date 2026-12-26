@@ -1,6 +1,6 @@
 # docker-workspace
 
-Single Docker image for generic dev work environments — a bootstrap repo with pre-installed Claude Code (`claude`) and [Antigravity CLI](https://antigravity.google/docs/cli/reference/) (`agy`). Both CLIs are installed at build time and stay idle until launched by the user.
+Docker image for generic dev work environments — a bootstrap repo with pre-installed Claude Code (`claude`) and [Antigravity CLI](https://antigravity.google/docs/cli/reference/) (`agy`). Both CLIs are installed at build time and stay idle until launched by the user.
 
 ## Image (`workspace`)
 
@@ -174,7 +174,7 @@ The full contract is documented in [`claude.d/README.md`](claude.d/README.md).
 ## Structure
 
 ```
-Dockerfile         Single workspace image (Debian + ops tools + Claude Code + Antigravity CLI)
+Dockerfile         Workspace image (Debian + ops tools + Claude Code + Antigravity CLI)
 claude.d/          Claude Code config fragments (assembled at startup + per shell)
 scripts/           claude-config-builder, agy-credentials, wg-up.sh, entrypoint.sh
 dotfiles/          Dotfiles copied into /home/dev/
